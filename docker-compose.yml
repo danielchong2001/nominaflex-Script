@@ -1,0 +1,93 @@
+# NominaFlex: 4 contenedores. Se levanta con `docker compose up -d --build`.
+# Los repositorios nominaflex-api y nominaflex-webapp- deben estar clonados al lado de este.
+
+services:
+  webapp:
+    build: ../nominaflex-webapp-
+    container_name: nominaflex-webapp
+    restart: unless-stopped
+    ports:
+      - "80:8080"            # RA1: el único puerto publicado es el 80
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?defina SECRET_KEY en .env}
+      DATABASE_URL: postgresql+psycopg://${WEBAPP_DB_USER}:${WEBAPP_DB_PASSWORD}@webapp-db:5432/${WEBAPP_DB_NAME}
+      API_URL: http://api-service:8000
+      SERVICE_KEY: ${SERVICE_KEY:?defina SERVICE_KEY en .env}
+    depends_on:
+      webapp-db:
+        condition: service_healthy
+      api-service:
+        condition: service_healthy
+    networks: [app-net, webapp-data]
+
+  webapp-db:
+    image: postgres:16-alpine
+    container_name: nominaflex-webapp-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${WEBAPP_DB_USER:?defina WEBAPP_DB_USER en .env}
+      POSTGRES_PASSWORD: ${WEBAPP_DB_PASSWORD:?defina WEBAPP_DB_PASSWORD en .env}
+      POSTGRES_DB: ${WEBAPP_DB_NAME:?defina WEBAPP_DB_NAME en .env}
+      # Solo los usa el script de la primera inicialización (initdb/webapp-db)
+      ADMIN_USERNAME: ${ADMIN_USERNAME:?defina ADMIN_USERNAME en .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD en .env}
+      ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-Administrador de RR. HH.}
+    volumes:
+      - webapp-db-data:/var/lib/postgresql/data
+      - ./initdb/webapp-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [webapp-data]
+
+  api-service:
+    build: ../nominaflex-api
+    container_name: nominaflex-api
+    restart: unless-stopped
+    # Sin "ports": el puerto 8000 solo es visible dentro de la red de Docker
+    environment:
+      DATABASE_URL: postgresql+psycopg://${API_DB_USER}:${API_DB_PASSWORD}@api-db:5432/${API_DB_NAME}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET en .env}
+      SERVICE_KEY: ${SERVICE_KEY:?defina SERVICE_KEY en .env}
+      TOKEN_MINUTES: "30"
+    depends_on:
+      api-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks: [app-net, api-data]
+
+  api-db:
+    image: postgres:16-alpine
+    container_name: nominaflex-api-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${API_DB_USER:?defina API_DB_USER en .env}
+      POSTGRES_PASSWORD: ${API_DB_PASSWORD:?defina API_DB_PASSWORD en .env}
+      POSTGRES_DB: ${API_DB_NAME:?defina API_DB_NAME en .env}
+    volumes:
+      - api-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [api-data]
+
+# RA3: webapp NO comparte red con api-db. Las redes de datos son internas (sin salida a Internet).
+networks:
+  app-net: {}
+  webapp-data:
+    internal: true
+  api-data:
+    internal: true
+
+volumes:
+  webapp-db-data:
+  api-db-data:
