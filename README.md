@@ -1,67 +1,62 @@
 # NominaFlex · Despliegue (nominaflex-Script)
 
-Scripts de despliegue de NominaFlex, sistema web de planilla y recursos humanos.
-Levanta **4 contenedores** con un solo `docker-compose.yml`:
+En este repositorio tenemos los archivos para levantar NominaFlex, nuestro sistema web de planilla y recursos humanos del proyecto final de Metodología para el Desarrollo de Sistemas (UTP, grupo 1M3211).
 
-| Contenedor | Función | Puerto |
+El sistema corre en 4 contenedores definidos en un solo `docker-compose.yml`:
+
+| Contenedor | Qué hace | Puerto |
 |---|---|---|
-| `webapp` | Interfaz web (Flask + Gunicorn) | **80** (único publicado) |
-| `webapp-db` | PostgreSQL con los usuarios (contraseñas en hash bcrypt) | interno |
-| `api-service` | API REST (FastAPI + Uvicorn) | 8000 interno |
-| `api-db` | PostgreSQL con empleados y marcaciones | interno |
+| `webapp` | Interfaz web (Flask + Gunicorn) | 80 (el único publicado) |
+| `webapp-db` | PostgreSQL con los usuarios del sistema | interno |
+| `api-service` | API REST (FastAPI + Uvicorn) | 8000, interno |
+| `api-db` | PostgreSQL con empleados, marcaciones, vacaciones y planillas | interno |
 
-Redes: `webapp` solo ve `webapp-db` y `api-service`; solo `api-service` ve `api-db`. Las redes de datos son internas.
+La WebApp solo se comunica con su base de datos y con la API. La base de datos de la API solo la usa la API.
 
-## Repositorios
+## Repositorios del proyecto
 
 | Repositorio | Contenido |
 |---|---|
 | `nominaflex-webapp-` | Código de la WebApp |
 | `nominaflex-api` | Código de la API |
-| `nominaflex-Script` (este) | `docker-compose.yml`, `.env.example` y script de inicialización |
+| `nominaflex-Script` | `docker-compose.yml`, Dockerfiles de la WebApp y de la API (`docker/`), `.env.example` y script de inicialización |
 
-## Requisitos
+## Cómo lo levantamos
 
-Docker Engine con Docker Compose v2 y `git`.
-
-## Puesta en marcha
-
-Los tres repositorios deben quedar **en la misma carpeta**, porque el compose construye las imágenes con `../nominaflex-api` y `../nominaflex-webapp-`.
+Necesitamos Docker con Docker Compose. Los tres repositorios van en la misma carpeta y con su nombre original, porque el compose usa los Dockerfiles de `docker/` y toma el código de `../nominaflex-api` y `../nominaflex-webapp-`.
 
 ```bash
-mkdir nominaflex && cd nominaflex
 git clone <URL de nominaflex-api>
 git clone <URL de nominaflex-webapp->
 git clone <URL de nominaflex-Script>
 cd nominaflex-Script
 
-cp .env.example .env        # en Windows PowerShell: Copy-Item .env.example .env
-# Edite .env y cambie TODAS las contraseñas y secretos
+cp .env.example .env        # en PowerShell: Copy-Item .env.example .env
+# en .env ponemos nuestras propias contraseñas (este archivo no se sube al repositorio)
 
 docker compose up -d --build
-docker compose ps           # los 4 servicios deben quedar "healthy"/"running"
+docker compose ps
 ```
 
-Abra <http://localhost> e inicie sesión con `ADMIN_USERNAME` / `ADMIN_PASSWORD` del `.env`.
+Luego entramos a http://localhost con el usuario administrador definido en `.env`.
 
-## Primer administrador
+## Usuario administrador inicial
 
-El script `initdb/webapp-db/01-init-admin.sh` crea la tabla `users` y el primer administrador la **primera vez** que arranca `webapp-db` (volumen vacío). La contraseña se guarda como hash bcrypt (factor 12); no queda en texto plano en la base.
-Si cambia `ADMIN_*` después, no tiene efecto: el script solo corre con el volumen vacío.
+La primera vez que arranca `webapp-db`, el script `initdb/webapp-db/01-init-admin.sh` crea la tabla de usuarios y el administrador inicial. La contraseña se guarda cifrada con bcrypt.
 
-Las cuentas nuevas creadas desde `/register` quedan **inactivas** hasta que un administrador las active en *Usuarios*.
+Las cuentas que se registran desde la pantalla de registro quedan inactivas hasta que el administrador las activa.
 
-## Operación
+## Comandos útiles
 
 ```bash
-docker compose logs -f api-service     # ver registros
-docker compose down                    # detener (conserva los datos)
-docker compose down -v                 # detener y BORRAR datos (reinicia el administrador)
+docker compose logs -f api-service     # ver los registros de la API
+docker compose down                    # detener los contenedores
+docker compose down -v                 # detener y borrar los datos
 ```
 
-## Notas de seguridad
+## Seguridad
 
-- `.env` está en `.gitignore`; nunca lo suba a GitHub.
-- La API no publica puertos: solo la WebApp es accesible desde fuera.
-- Use contraseñas de base de datos con letras y números (van dentro de una URL de conexión).
-- Para producción real: coloque un proxy HTTPS delante del puerto 80.
+- El archivo `.env` tiene nuestras contraseñas reales, por eso lo dejamos fuera del repositorio con `.gitignore`. En el repositorio solo subimos `.env.example`, con valores de ejemplo.
+- Solo publicamos el puerto 80 de la WebApp. La API y las dos bases de datos no son accesibles desde fuera de Docker.
+- En las contraseñas de las bases de datos usamos solo letras y números, porque van dentro de la URL de conexión y algunos símbolos la rompen.
+- El sistema funciona con HTTP en un entorno local. Si se llevara a producción, habría que agregar HTTPS delante del puerto 80.

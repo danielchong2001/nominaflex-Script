@@ -1,9 +1,13 @@
 # NominaFlex: 4 contenedores. Se levanta con `docker compose up -d --build`.
 # Los repositorios nominaflex-api y nominaflex-webapp- deben estar clonados al lado de este.
+# Los Dockerfiles de la WebApp y de la API están en la carpeta docker/ de este repositorio;
+# el código de cada servicio se toma de su propio repositorio (contexto de construcción).
 
 services:
   webapp:
-    build: ../nominaflex-webapp-
+    build:
+      context: ../nominaflex-webapp-
+      dockerfile: ../nominaflex-Script/docker/webapp.Dockerfile
     container_name: nominaflex-webapp
     restart: unless-stopped
     ports:
@@ -43,7 +47,9 @@ services:
     networks: [webapp-data]
 
   api-service:
-    build: ../nominaflex-api
+    build:
+      context: ../nominaflex-api
+      dockerfile: ../nominaflex-Script/docker/api.Dockerfile
     container_name: nominaflex-api
     restart: unless-stopped
     # Sin "ports": el puerto 8000 solo es visible dentro de la red de Docker
